@@ -9,8 +9,8 @@ import FavoriteRecipesScreen from '../screens/FavoriteRecipesScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import { colors } from '../theme';
 
-// Dummy component khusus untuk slot tombol Tambah di Bottom Bar
-const DummyComponent = () => null;
+// Komponen kosong yang valid untuk slot tombol tengah di Bottom Bar
+const EmptyTabScreen = () => <View />;
 
 const Tab = createBottomTabNavigator();
 
@@ -46,7 +46,7 @@ export default function MainTabNavigator() {
       {/* Tombol Melayang Tambah Resep (Tengah) */}
       <Tab.Screen
         name="Tambah"
-        component={DummyComponent}
+        component={EmptyTabScreen}
         options={({ navigation }) => ({
           tabBarButton: () => (
             <TouchableOpacity

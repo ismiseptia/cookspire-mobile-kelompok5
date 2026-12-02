@@ -7,17 +7,39 @@ import {
   StatusBar,
   SafeAreaView,
   Platform,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { colors } from '../theme';
+import { SERVER_URL } from '../services/api';
+
+const resolveImageUri = (value) => {
+  if (!value || typeof value !== 'string') return null;
+  if (value.startsWith('http://') || value.startsWith('https://')) {
+    return value;
+  }
+  if (value.startsWith('/')) {
+    return `${SERVER_URL}${value}`;
+  }
+  return null;
+};
 
 export default function AddRecipeSuccessScreen({ route, navigation }) {
-  const { recipeId, title, category, icon } = route.params || {};
+  const { recipeId, title, category, icon, image } = route.params || {};
+  const imageUri = resolveImageUri(image) || resolveImageUri(icon);
+
+  const handleBackHome = () => {
+    if (navigation.canGoBack()) {
+      navigation.popToTop();
+    } else {
+      navigation.goBack();
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
-      
+
       <View style={styles.content}>
         {/* Circle Success Icon */}
         <View style={styles.checkCircleBg}>
@@ -34,27 +56,35 @@ export default function AddRecipeSuccessScreen({ route, navigation }) {
         {/* Recipe Preview Card */}
         <View style={styles.previewCard}>
           <View style={styles.cardIconCircle}>
-            <Text style={{ fontSize: 32 }}>{icon || '🥘'}</Text>
+            {imageUri ? (
+              <Image
+                source={{ uri: imageUri }}
+                style={styles.cardImage}
+                resizeMode="cover"
+              />
+            ) : (
+              <Text style={{ fontSize: 32 }}>{icon || '🥘'}</Text>
+            )}
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.cardTitle}>{title || 'Nasi Goreng Kampung'}</Text>
-            <Text style={styles.cardMeta}>{category || 'Makanan Utama'} • 25 min</Text>
+            <Text style={styles.cardMeta}>{category || 'Makanan Utama'} • Baru saja</Text>
           </View>
         </View>
       </View>
 
       {/* Bottom Buttons */}
       <View style={styles.bottomBar}>
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.whiteButton}
           onPress={() => navigation.replace('RecipeDetail', { recipeId })}
         >
           <Text style={styles.whiteButtonText}>Lihat Resep</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity 
+        <TouchableOpacity
           style={styles.outlineButton}
-          onPress={() => navigation.reset({ index: 0, routes: [{ name: 'MainTabs' }] })}
+          onPress={handleBackHome}
         >
           <Text style={styles.outlineButtonText}>Kembali ke Beranda</Text>
         </TouchableOpacity>
@@ -122,6 +152,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
+    overflow: 'hidden',
+  },
+  cardImage: {
+    width: 54,
+    height: 54,
+    borderRadius: 27,
   },
   cardTitle: {
     color: colors.text,
