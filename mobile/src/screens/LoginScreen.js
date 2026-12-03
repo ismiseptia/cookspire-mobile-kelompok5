@@ -16,6 +16,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import API from '../services/api';
+import { registerPushTokenWithJwt } from '../services/notificationService';
 import { colors } from '../theme';
 
 export default function LoginScreen({ navigation }) {
@@ -69,6 +70,9 @@ export default function LoginScreen({ navigation }) {
           ['userToken', token],
           ['userData', JSON.stringify(userData)],
         ]);
+
+        // Daftarkan Expo Push Token milik akun yang baru login ke backend
+        registerPushTokenWithJwt(token);
 
         navigation.reset({ index: 0, routes: [{ name: 'MainTab' }] });
       } else {

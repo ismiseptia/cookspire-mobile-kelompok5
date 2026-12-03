@@ -3,8 +3,10 @@ import { View, ActivityIndicator, Alert } from 'react-native';
 import { NavigationContainer, createNavigationContainerRef } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Notifications from 'expo-notifications';
 
 import { setUnauthorizedHandler } from './src/services/api';
+import { registerPushTokenWithJwt } from './src/services/notificationService';
 import SplashScreen from './src/screens/SplashScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
 import LoginScreen from './src/screens/LoginScreen';
@@ -52,6 +54,9 @@ export default function App() {
       try {
         const token = await AsyncStorage.getItem('userToken');
         setUserToken(token);
+        if (token) {
+          registerPushTokenWithJwt(token);
+        }
       } catch (e) {
         console.error('Gagal mengambil token:', e);
       } finally {
@@ -60,6 +65,28 @@ export default function App() {
     };
 
     checkToken();
+  }, []);
+
+  useEffect(() => {
+    const receivedSub = Notifications.addNotificationReceivedListener((notification) => {
+      console.log('Notifikasi push diterima:', notification?.request?.content?.data);
+    });
+
+    const responseSub = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response?.notification?.request?.content?.data || {};
+      if (navigationRef.isReady()) {
+        if (data.recipeId) {
+          navigationRef.navigate('RecipeDetail', { id: data.recipeId, recipeId: data.recipeId });
+        } else {
+          navigationRef.navigate('Notifications');
+        }
+      }
+    });
+
+    return () => {
+      receivedSub.remove();
+      responseSub.remove();
+    };
   }, []);
 
   if (isLoading) {

@@ -5,7 +5,6 @@ const { authenticate } = require('../middleware/auth');
 
 const VALID_LEVELS = ['Mudah', 'Sedang', 'Sulit'];
 
-// Helper: Normalisasi input waktu memasak (menit) & tingkat kesulitan
 const normalizeRecipeMeta = (body = {}) => {
   const rawTime = parseInt(body.waktu_memasak ?? body.time_minutes, 10);
   const waktuMemasak = Number.isFinite(rawTime) && rawTime > 0 ? rawTime : 30;
@@ -17,7 +16,6 @@ const normalizeRecipeMeta = (body = {}) => {
   return { waktuMemasak, tingkatKesulitan };
 };
 
-// Helper: Tentukan gelar penulis berdasarkan total resep
 const getAuthorRole = (totalRecipes = 0) => {
   if (totalRecipes >= 10) return 'Master Chef';
   if (totalRecipes >= 5) return 'Koki Handal';
@@ -25,7 +23,6 @@ const getAuthorRole = (totalRecipes = 0) => {
   return 'Chef Amatir';
 };
 
-// Helper: Cari atau buat bahan baru di dalam transaksi database
 const resolveIngredientId = async (connection, rawName) => {
   const cleanName = rawName.trim();
   const [existing] = await connection.query(
@@ -44,7 +41,6 @@ const resolveIngredientId = async (connection, rawName) => {
   return inserted.insertId;
 };
 
-// Helper: Simpan daftar bahan untuk resep tertentu
 const syncRecipeIngredients = async (connection, recipeId, ingredients = []) => {
   for (const ing of ingredients) {
     if (!ing?.name || !ing.name.trim()) continue;
@@ -58,8 +54,6 @@ const syncRecipeIngredients = async (connection, recipeId, ingredients = []) => 
   }
 };
 
-// Helper: Pecah input pencarian bahan "tempe, tahu  bawang putih" -> ['tempe','tahu','bawang putih']
-// Pemisah utama koma; tanpa koma dianggap satu bahan (agar "bawang putih" tidak terpecah).
 const parseIngredientTerms = (raw = '') =>
   String(raw)
     .split(/[,;\n]/)
@@ -67,37 +61,93 @@ const parseIngredientTerms = (raw = '') =>
     .filter(Boolean)
     .slice(0, 8);
 
-// Helper: Escape karakter wildcard LIKE agar input "%" atau "_" dicari apa adanya
 const escapeLike = (text) => text.replace(/[\\%_]/g, (c) => `\\${c}`);
 
-// Helper: Buat notifikasi untuk pemilik resep (tidak membuat notifikasi untuk aksi diri sendiri)
+const recalculateRecipeRating = async (connectionOrDb, recipeId) => {
+  const [rows] = await connectionOrDb.query(
+    'SELECT COALESCE(ROUND(AVG(skor_rating), 1), 0.0) AS avg_rating, COUNT(*) AS total_ratings FROM rating WHERE id_resep = ?',
+    [recipeId]
+  );
+  return rows[0] || { avg_rating: 0.0, total_ratings: 0 };
+};
+
+const sendExpoPushAsync = ({ ownerToken, recipeTitle, senderName, recipeId, tipe }) => {
+  if (!ownerToken || !/^ExponentPushToken\[[^\]]+\]$/.test(ownerToken)) return;
+
+  const bodyText =
+    tipe === 'rating'
+      ? `${senderName} memberikan rating pada resep "${recipeTitle}".`
+      : `${senderName} mengomentari resep "${recipeTitle}".`;
+
+  fetch('https://exp.host/--/api/v2/push/send', {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Accept-encoding': 'gzip, deflate',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      to: ownerToken,
+      sound: 'default',
+      priority: 'high',
+      title: 'Cookspire',
+      body: bodyText,
+      data: {
+        recipeId: Number(recipeId),
+        tipe,
+      },
+    }),
+  })
+    .then(async (response) => {
+      const result = await response.json().catch(() => null);
+      if (!response.ok) {
+        console.error('Expo Push API HTTP Error:', result);
+      }
+    })
+    .catch((pushError) => {
+      console.error('Gagal mengirim Expo Push Notification:', pushError.message);
+    });
+};
+
 const createNotification = async (connection, { recipeId, senderId, tipe }) => {
   const [rows] = await connection.query(
-    'SELECT id_user FROM resep WHERE id_resep = ? AND deleted_at IS NULL',
+    `SELECT
+       r.id_user AS owner_id,
+       r.nama_resep,
+       u.expo_push_token
+     FROM resep r
+     JOIN user u ON r.id_user = u.id_user
+     WHERE r.id_resep = ? AND r.deleted_at IS NULL`,
     [recipeId]
   );
   if (rows.length === 0) return;
-  const ownerId = rows[0].id_user;
+
+  const { owner_id: ownerId, nama_resep: recipeTitle, expo_push_token: ownerToken } = rows[0];
   if (String(ownerId) === String(senderId)) return;
+
+  const [senderRows] = await connection.query(
+    'SELECT nama FROM user WHERE id_user = ?',
+    [senderId]
+  );
+  const senderName = senderRows[0]?.nama || 'Seseorang';
 
   await connection.query(
     `INSERT INTO notifikasi (id_user, id_resep, id_pengirim, tipe, sudah_dibaca, tanggal)
      VALUES (?, ?, ?, ?, 0, NOW())`,
     [ownerId, recipeId, senderId, tipe]
   );
+
+  sendExpoPushAsync({ ownerToken, recipeTitle, senderName, recipeId, tipe });
 };
 
-// 1. Ambil Semua Resep (Mendukung Filter Kategori & Pencarian)
 router.get('/', async (req, res) => {
   try {
     const { search, category } = req.query;
-    // type: 'nama' | 'kategori' | 'bahan'. Tanpa type = cari di semua (nama, kategori, penulis, bahan)
     const type = String(req.query.type || '').toLowerCase();
 
     const selectParams = [];
     const whereParams = [];
 
-    // Kolom hitung kecocokan bahan (dipakai untuk mengurutkan: yang paling banyak cocok di atas)
     let matchSelect = '0 AS matched_count';
     let ingredientFilter = '';
     const terms = type === 'bahan' || !type ? parseIngredientTerms(search) : [];
@@ -156,11 +206,9 @@ router.get('/', async (req, res) => {
       } else if (type === 'bahan') {
         if (ingredientFilter) sql += ` AND ${ingredientFilter}`;
       } else {
-        // Pencarian umum: judul, kategori, penulis, ATAU bahan
         sql += ` AND (r.nama_resep LIKE ? OR k.nama_kategori LIKE ? OR u.nama LIKE ?${
           ingredientFilter ? ` OR ${ingredientFilter}` : ''
         })`;
-        // urutan placeholder: 3 LIKE pertama, lalu placeholder dari ingredientFilter
         whereParams.unshift(term, term, term);
       }
     }
@@ -183,7 +231,6 @@ router.get('/', async (req, res) => {
   }
 });
 
-// 2. Ambil Resep Populer / Pilihan (Diurutkan dari Bintang Tertinggi)
 router.get('/populer', async (req, res) => {
   try {
     const sql = `
@@ -217,7 +264,6 @@ router.get('/populer', async (req, res) => {
   }
 });
 
-// 3. Ambil Resep Milik User
 router.get('/user/:userId', async (req, res) => {
   try {
     const { userId } = req.params;
@@ -264,7 +310,6 @@ router.get('/user/:userId', async (req, res) => {
   }
 });
 
-// 4. Ambil Resep Favorit User
 router.get('/favorites/:userId', authenticate, async (req, res) => {
   try {
     const { userId } = req.params;
@@ -316,7 +361,6 @@ router.get('/favorites/:userId', authenticate, async (req, res) => {
   }
 });
 
-// 5. Toggle Favorit
 router.post('/favorites/toggle', authenticate, async (req, res) => {
   try {
     const id_user = req.user.id_user;
@@ -346,7 +390,6 @@ router.post('/favorites/toggle', authenticate, async (req, res) => {
   }
 });
 
-// 6. Notifikasi User (WAJIB JWT: user diambil dari token, bukan dari URL)
 router.get('/notifications', authenticate, async (req, res) => {
   try {
     const [rows] = await db.query(
@@ -376,7 +419,6 @@ router.get('/notifications', authenticate, async (req, res) => {
   }
 });
 
-// 6b. Jumlah notifikasi belum dibaca (untuk badge)
 router.get('/notifications/unread-count', authenticate, async (req, res) => {
   try {
     const [rows] = await db.query(
@@ -392,7 +434,6 @@ router.get('/notifications/unread-count', authenticate, async (req, res) => {
   }
 });
 
-// 6c. Tandai semua notifikasi sudah dibaca
 router.patch('/notifications/read-all', authenticate, async (req, res) => {
   try {
     await db.query('UPDATE notifikasi SET sudah_dibaca = 1 WHERE id_user = ?', [req.user.id_user]);
@@ -403,7 +444,6 @@ router.patch('/notifications/read-all', authenticate, async (req, res) => {
   }
 });
 
-// 6d. Tandai satu notifikasi sudah dibaca (hanya milik sendiri)
 router.patch('/notifications/:notifId/read', authenticate, async (req, res) => {
   try {
     await db.query(
@@ -417,7 +457,6 @@ router.patch('/notifications/:notifId/read', authenticate, async (req, res) => {
   }
 });
 
-// 6e. Riwayat resep yang dihapus (Sampah) milik user yang login
 router.get('/trash', authenticate, async (req, res) => {
   try {
     const [rows] = await db.query(
@@ -440,7 +479,6 @@ router.get('/trash', authenticate, async (req, res) => {
   }
 });
 
-// 7. Profil Pembuat Resep
 router.get('/user-profile/:authorId', async (req, res) => {
   try {
     const { authorId } = req.params;
@@ -497,7 +535,6 @@ router.get('/user-profile/:authorId', async (req, res) => {
   }
 });
 
-// 8. Ambil Detail Resep Berdasarkan ID
 router.get('/:id', async (req, res) => {
   try {
     const recipeId = req.params.id;
@@ -517,6 +554,7 @@ router.get('/:id', async (req, res) => {
         COALESCE(MAX(r.waktu_memasak), 30) AS time_minutes,
         COALESCE(MAX(r.tingkat_kesulitan), 'Mudah') AS level,
         COALESCE(ROUND(AVG(rt.skor_rating), 1), 0.0) AS rating,
+        COUNT(DISTINCT rt.id_rating) AS total_ratings,
         COUNT(DISTINCT km.id_komentar) AS reviews_count
       FROM resep r
       LEFT JOIN kategori k ON r.id_kategori = k.id_kategori
@@ -572,7 +610,6 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-// 9. Ambil Ulasan & Rating Resep
 router.get('/:id/reviews', async (req, res) => {
   try {
     const recipeId = req.params.id;
@@ -587,16 +624,21 @@ router.get('/:id/reviews', async (req, res) => {
         u.foto AS author_photo,
         k.teks_komentar AS comment,
         k.tanggal_komentar,
-        CASE 
-          WHEN k.id_user = r.id_user THEN rt.skor_rating 
-          ELSE COALESCE(rt.skor_rating, 5) 
-        END AS rating
+        COALESCE(rt.skor_rating, 0) AS rating
       FROM komentar k
       JOIN resep r ON k.id_resep = r.id_resep
       JOIN user u ON k.id_user = u.id_user
-      LEFT JOIN rating rt ON k.id_resep = rt.id_resep AND k.id_user = rt.id_user
+      LEFT JOIN (
+        SELECT r1.id_resep, r1.id_user, r1.skor_rating
+        FROM rating r1
+        INNER JOIN (
+          SELECT id_resep, id_user, MAX(id_rating) AS max_id
+          FROM rating
+          GROUP BY id_resep, id_user
+        ) r2 ON r1.id_rating = r2.max_id
+      ) rt ON k.id_resep = rt.id_resep AND k.id_user = rt.id_user
       WHERE k.id_resep = ? AND r.deleted_at IS NULL
-      ORDER BY k.tanggal_komentar DESC`,
+      ORDER BY k.tanggal_komentar DESC, k.id_komentar DESC`,
       [recipeId]
     );
 
@@ -607,7 +649,6 @@ router.get('/:id/reviews', async (req, res) => {
   }
 });
 
-// 10. Tambah Komentar & Rating Baru (JWT) + kirim notifikasi ke pemilik resep
 router.post('/:id/reviews', authenticate, async (req, res) => {
   try {
     const recipeId = req.params.id;
@@ -622,12 +663,26 @@ router.post('/:id/reviews', authenticate, async (req, res) => {
       return res.status(404).json({ message: 'Resep tidak ditemukan.' });
     }
 
-    const score = rating ? parseInt(rating, 10) : null;
-    if (rating && (!Number.isInteger(score) || score < 1 || score > 5)) {
+    const hasRatingInput = rating !== undefined && rating !== null && rating !== '';
+    const score = hasRatingInput ? parseInt(rating, 10) : null;
+    if (hasRatingInput && (!Number.isInteger(score) || score < 1 || score > 5)) {
       return res.status(400).json({ message: 'Rating harus bernilai 1 sampai 5.' });
     }
 
-    const hasComment = comment && comment.trim() !== '';
+    const hasComment = typeof comment === 'string' && comment.trim() !== '';
+
+    if (!score && !hasComment) {
+      return res.status(400).json({ message: 'Isi rating atau komentar terlebih dahulu.' });
+    }
+
+    if (score) {
+      await db.query(
+        `INSERT INTO rating (id_user, id_resep, skor_rating, tanggal_rating)
+         VALUES (?, ?, ?, NOW())`,
+        [id_user, recipeId, score]
+      );
+      await createNotification(db, { recipeId, senderId: id_user, tipe: 'rating' });
+    }
 
     if (hasComment) {
       await db.query(
@@ -638,24 +693,20 @@ router.post('/:id/reviews', authenticate, async (req, res) => {
       await createNotification(db, { recipeId, senderId: id_user, tipe: 'komentar' });
     }
 
-    if (score) {
-      await db.query(
-        `INSERT INTO rating (id_user, id_resep, skor_rating, tanggal_rating)
-         VALUES (?, ?, ?, NOW())
-         ON DUPLICATE KEY UPDATE skor_rating = ?, tanggal_rating = NOW()`,
-        [id_user, recipeId, score, score]
-      );
-      await createNotification(db, { recipeId, senderId: id_user, tipe: 'rating' });
-    }
+    const summary = await recalculateRecipeRating(db, recipeId);
 
-    res.status(201).json({ success: true, message: 'Ulasan berhasil ditambahkan!' });
+    res.status(201).json({
+      success: true,
+      message: score && !hasComment ? 'Rating berhasil disimpan!' : 'Ulasan berhasil ditambahkan!',
+      rating: summary.avg_rating,
+      total_ratings: summary.total_ratings,
+    });
   } catch (error) {
     console.error('Error Post Review:', error.sqlMessage || error.message);
     res.status(500).json({ message: 'Gagal menambahkan ulasan.' });
   }
 });
 
-// 11. Edit Ulasan & Rating Milik User (JWT)
 router.put('/:id/reviews/:reviewId', authenticate, async (req, res) => {
   try {
     const { id: recipeId, reviewId } = req.params;
@@ -675,25 +726,30 @@ router.put('/:id/reviews/:reviewId', authenticate, async (req, res) => {
       });
     }
 
-    const score = rating ? parseInt(rating, 10) : null;
+    const hasRatingInput = rating !== undefined && rating !== null && rating !== '';
+    const score = hasRatingInput ? parseInt(rating, 10) : null;
     if (score && score >= 1 && score <= 5) {
       await db.query(
         `INSERT INTO rating (id_user, id_resep, skor_rating, tanggal_rating)
-         VALUES (?, ?, ?, NOW())
-         ON DUPLICATE KEY UPDATE skor_rating = ?, tanggal_rating = NOW()`,
-        [id_user, recipeId, score, score]
+         VALUES (?, ?, ?, NOW())`,
+        [id_user, recipeId, score]
       );
     }
 
-    res.json({ success: true, message: 'Ulasan berhasil diperbarui!' });
+    const summary = await recalculateRecipeRating(db, recipeId);
+
+    res.json({
+      success: true,
+      message: 'Ulasan berhasil diperbarui!',
+      rating: summary.avg_rating,
+      total_ratings: summary.total_ratings,
+    });
   } catch (error) {
     console.error('Error Update Review:', error.sqlMessage || error.message);
     res.status(500).json({ message: 'Gagal memperbarui ulasan.' });
   }
 });
 
-// 11b. Hapus Komentar (JWT)
-// Boleh dilakukan oleh: (a) pemilik komentar, atau (b) pembuat resep (moderasi komentar di resepnya).
 router.delete('/:id/reviews/:reviewId', authenticate, async (req, res) => {
   try {
     const { id: recipeId, reviewId } = req.params;
@@ -718,18 +774,7 @@ router.delete('/:id/reviews/:reviewId', authenticate, async (req, res) => {
       return res.status(403).json({ message: 'Anda tidak memiliki akses untuk menghapus komentar ini.' });
     }
 
-    await db.query('DELETE FROM komentar WHERE id_komentar = ?', [reviewId]);
-
-    // Jika pemilik menghapus komentar terakhirnya, ratingnya ikut dihapus agar tidak "menggantung"
-    if (isCommenter) {
-      const [remaining] = await db.query(
-        'SELECT COUNT(*) AS total FROM komentar WHERE id_user = ? AND id_resep = ?',
-        [userId, recipeId]
-      );
-      if (remaining[0].total === 0) {
-        await db.query('DELETE FROM rating WHERE id_user = ? AND id_resep = ?', [userId, recipeId]);
-      }
-    }
+    await db.query('DELETE FROM komentar WHERE id_komentar = ? AND id_resep = ?', [reviewId, recipeId]);
 
     res.json({ success: true, message: 'Komentar berhasil dihapus.' });
   } catch (error) {
@@ -738,7 +783,6 @@ router.delete('/:id/reviews/:reviewId', authenticate, async (req, res) => {
   }
 });
 
-// 12. Buat Resep Baru
 router.post('/', authenticate, async (req, res) => {
   const connection = await db.getConnection();
   try {
@@ -787,7 +831,6 @@ router.post('/', authenticate, async (req, res) => {
   }
 });
 
-// 13. Update Resep
 router.put('/:id', authenticate, async (req, res) => {
   const connection = await db.getConnection();
   try {
@@ -834,7 +877,6 @@ router.put('/:id', authenticate, async (req, res) => {
   }
 });
 
-// Helper: pastikan resep ada & milik user yang login. Mengembalikan baris resep atau mengirim error.
 const findOwnedRecipe = async (req, res, { deleted }) => {
   const [rows] = await db.query(
     `SELECT id_resep, id_user, deleted_at FROM resep
@@ -852,7 +894,6 @@ const findOwnedRecipe = async (req, res, { deleted }) => {
   return rows[0];
 };
 
-// 14. Hapus Resep (SOFT DELETE: dipindah ke Sampah, masih bisa dipulihkan)
 router.delete('/:id', authenticate, async (req, res) => {
   try {
     const recipe = await findOwnedRecipe(req, res, { deleted: false });
@@ -869,7 +910,6 @@ router.delete('/:id', authenticate, async (req, res) => {
   }
 });
 
-// 15. Pulihkan Resep dari Sampah
 router.patch('/:id/restore', authenticate, async (req, res) => {
   try {
     const recipe = await findOwnedRecipe(req, res, { deleted: true });
@@ -883,7 +923,6 @@ router.patch('/:id/restore', authenticate, async (req, res) => {
   }
 });
 
-// 16. Hapus Permanen (hanya untuk resep yang sudah ada di Sampah)
 router.delete('/:id/permanent', authenticate, async (req, res) => {
   try {
     const recipe = await findOwnedRecipe(req, res, { deleted: true });

@@ -32,6 +32,30 @@ const validatePassword = (req, res, next) => {
 router.post('/register', validatePassword, authController.register);
 router.post('/login', authController.login);
 
+// Simpan Expo Push Token milik user yang sedang login (JWT)
+router.post('/push-token', authenticate, async (req, res) => {
+  try {
+    const rawToken = req.body.pushToken ?? req.body.expo_push_token;
+    const cleanToken = rawToken ? String(rawToken).trim() : null;
+
+    await db.query(
+      'UPDATE user SET expo_push_token = ? WHERE id_user = ?',
+      [cleanToken, req.user.id_user]
+    );
+
+    res.json({
+      success: true,
+      message: 'Expo push token berhasil disimpan.',
+    });
+  } catch (error) {
+    console.error('Error Save Push Token:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Gagal menyimpan expo push token.',
+    });
+  }
+});
+
 // Ambil Profil Pengguna Terbaru dari Database
 router.get('/user/profile/:userId', authenticate, async (req, res) => {
   try {

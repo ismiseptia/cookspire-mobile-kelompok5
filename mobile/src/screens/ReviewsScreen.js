@@ -156,14 +156,19 @@ export default function ReviewsScreen({ route, navigation }) {
 
   const handleStartEdit = (item, isAuthorItem) => {
     setEditingReviewId(item.id);
-    setRating(isAuthorItem ? 0 : Number(item.rating) || 5);
+    setRating(isAuthorItem ? 0 : Number(item.rating) || 0);
     setComment(item.comment || '');
     setTimeout(() => {
       inputRef.current?.focus();
     }, 100);
   };
 
-  // Hapus komentar: pemilik komentar atau pembuat resep
+  const handleCancelEdit = () => {
+    setEditingReviewId(null);
+    setRating(0);
+    setComment('');
+  };
+
   const handleDeleteReview = (item) => {
     Alert.alert('Hapus komentar?', 'Komentar ini akan dihapus permanen.', [
       { text: 'Batal', style: 'cancel' },
@@ -183,10 +188,9 @@ export default function ReviewsScreen({ route, navigation }) {
     ]);
   };
 
-  const handleCancelEdit = () => {
-    setEditingReviewId(null);
-    setRating(0);
-    setComment('');
+  const handleSelectRating = (selectedStar) => {
+    if (isRecipeOwner || submitting) return;
+    setRating((prev) => (prev === selectedStar ? 0 : selectedStar));
   };
 
   const handleSubmitReview = async () => {
@@ -211,7 +215,7 @@ export default function ReviewsScreen({ route, navigation }) {
 
       const payload = {
         id_user: userId,
-        rating: isRecipeOwner ? null : rating || 5,
+        rating: isRecipeOwner ? null : rating > 0 ? rating : null,
         comment: comment.trim(),
       };
 
@@ -328,7 +332,6 @@ export default function ReviewsScreen({ route, navigation }) {
     <View style={[styles.container, { paddingTop: topPadding }]}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.background} translucent />
 
-      {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
           <Ionicons name="arrow-back" size={20} color={colors.text} />
@@ -339,9 +342,9 @@ export default function ReviewsScreen({ route, navigation }) {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'android' ? topPadding : 0}
       >
-        {/* Kotak Beri Rating (Khusus Pengunjung) atau Info Pembuat */}
         {isRecipeOwner ? (
           <View style={styles.ownerInfoBox}>
             <Ionicons name="ribbon-outline" size={18} color={colors.secondary} style={{ marginRight: 8 }} />
@@ -353,14 +356,19 @@ export default function ReviewsScreen({ route, navigation }) {
         ) : (
           <View style={styles.ratingBox}>
             <Text style={styles.ratingPrompt}>
-              {editingReviewId ? 'Edit rating untuk resep ini' : 'Beri rating untuk resep ini'}
+              {editingReviewId
+                ? 'Edit rating untuk resep ini'
+                : rating > 0
+                ? `Rating dipilih: ${rating} bintang`
+                : 'Beri rating untuk resep ini'}
             </Text>
             <View style={styles.ratingStarsContainer}>
               {[1, 2, 3, 4, 5].map((star) => (
                 <TouchableOpacity
                   key={star}
                   activeOpacity={0.7}
-                  onPress={() => setRating(star)}
+                  disabled={submitting}
+                  onPress={() => handleSelectRating(star)}
                   style={{ marginHorizontal: 6 }}
                 >
                   <Ionicons
@@ -383,17 +391,17 @@ export default function ReviewsScreen({ route, navigation }) {
         ) : (
           <FlatList
             data={reviews}
-            keyExtractor={(item, index) => (item.id ? item.id.toString() : index.toString())}
+            keyExtractor={(item, index) => `${item.id ?? 'review'}-${index}`}
             renderItem={renderReviewItem}
             contentContainerStyle={styles.listContent}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
             ListEmptyComponent={
               <Text style={styles.emptyText}>Belum ada ulasan untuk resep ini.</Text>
             }
           />
         )}
 
-        {/* Banner Mode Edit */}
         {editingReviewId !== null && (
           <View style={styles.editBanner}>
             <Text style={styles.editBannerText}>Sedang mengedit komentar Anda</Text>
@@ -403,7 +411,6 @@ export default function ReviewsScreen({ route, navigation }) {
           </View>
         )}
 
-        {/* Input Komentar Bawah */}
         <View style={[styles.inputBar, { paddingBottom: bottomPadding }]}>
           <TextInput
             ref={inputRef}
@@ -478,6 +485,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     marginBottom: 12,
+    textAlign: 'center',
+    paddingHorizontal: 12,
   },
   ratingStarsContainer: {
     flexDirection: 'row',
@@ -509,7 +518,7 @@ const styles = StyleSheet.create({
   },
   listContent: {
     paddingHorizontal: 20,
-    paddingBottom: 90,
+    paddingBottom: 20,
   },
   reviewCard: {
     backgroundColor: colors.surface,

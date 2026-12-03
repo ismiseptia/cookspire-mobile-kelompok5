@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "474874198228",
+    "project_id": "cookspire-notif",
+    "storage_bucket": "cookspire-notif.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:474874198228:android:29553981e6b04c8882a341",
+        "android_client_info": {
+          "package_name": "com.cookspire.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDM3dc5Xt0bEwvvbN18o5GE-EIpiYI_XO8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
