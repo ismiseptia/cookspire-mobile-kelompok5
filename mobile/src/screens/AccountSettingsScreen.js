@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
@@ -10,37 +10,113 @@ import {
   Platform,
   Switch,
   Alert,
+  Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import API, { resolveImageUrl } from '../services/api';
 import { colors } from '../theme';
 
+const NOTIF_SETTINGS_KEY = 'notificationSettings';
+
 export default function AccountSettingsScreen({ navigation }) {
-  const [nama, setNama] = useState('Rina Maharani');
-  const [email, setEmail] = useState('rina@email.com');
+  const [nama, setNama] = useState('Pengguna');
+  const [email, setEmail] = useState('');
+  const [userPhoto, setUserPhoto] = useState(null);
+  const [avatarError, setAvatarError] = useState(false);
 
   // Toggle Switch State
   const [komentarNotif, setKomentarNotif] = useState(true);
   const [ratingNotif, setRatingNotif] = useState(false);
 
-  useEffect(() => {
-    loadUserData();
-  }, []);
-
-  const loadUserData = async () => {
+  const loadUserData = useCallback(async () => {
     try {
       const storedUser = await AsyncStorage.getItem('userData');
-      if (storedUser) {
-        const user = JSON.parse(storedUser);
-        if (user.nama) setNama(user.nama);
-        if (user.email) setEmail(user.email);
+      if (!storedUser) return;
+
+      const user = JSON.parse(storedUser);
+      if (user.nama || user.name) setNama(user.nama || user.name);
+      if (user.email) setEmail(user.email);
+      setUserPhoto(user.foto || user.avatar || null);
+
+      const userId =
+        user.id_user ??
+        user.id ??
+        user.user?.id_user ??
+        user.user?.id ??
+        null;
+
+      if (userId) {
+        const res = await API.get(`/auth/user/profile/${userId}`).catch(() => null);
+        if (res?.data?.user) {
+          const syncedUser = { ...user, ...res.data.user };
+          if (syncedUser.nama) setNama(syncedUser.nama);
+          if (syncedUser.email) setEmail(syncedUser.email);
+          setUserPhoto(syncedUser.foto || null);
+          await AsyncStorage.setItem('userData', JSON.stringify(syncedUser));
+        }
       }
     } catch (error) {
       console.error('Gagal memuat data akun:', error.message);
     }
+  }, []);
+
+  const loadNotificationSettings = useCallback(async () => {
+    try {
+      const saved = await AsyncStorage.getItem(NOTIF_SETTINGS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (typeof parsed.komentar === 'boolean') setKomentarNotif(parsed.komentar);
+        if (typeof parsed.rating === 'boolean') setRatingNotif(parsed.rating);
+      }
+    } catch (error) {
+      console.error('Gagal memuat pengaturan notifikasi:', error.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadUserData();
+    loadNotificationSettings();
+  }, [loadUserData, loadNotificationSettings]);
+
+  useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      loadUserData();
+      loadNotificationSettings();
+    });
+    return unsubscribe;
+  }, [navigation, loadUserData, loadNotificationSettings]);
+
+  const handleToggleKomentar = async (value) => {
+    setKomentarNotif(value);
+    try {
+      await AsyncStorage.setItem(
+        NOTIF_SETTINGS_KEY,
+        JSON.stringify({ komentar: value, rating: ratingNotif })
+      );
+    } catch (error) {
+      console.error('Gagal menyimpan pengaturan komentar:', error.message);
+    }
   };
 
-  const initialLetter = nama ? nama.charAt(0).toUpperCase() : 'R';
+  const handleToggleRating = async (value) => {
+    setRatingNotif(value);
+    try {
+      await AsyncStorage.setItem(
+        NOTIF_SETTINGS_KEY,
+        JSON.stringify({ komentar: komentarNotif, rating: value })
+      );
+    } catch (error) {
+      console.error('Gagal menyimpan pengaturan rating:', error.message);
+    }
+  };
+
+  const initialLetter = nama ? nama.trim().charAt(0).toUpperCase() : 'U';
+  const resolvedUserPhoto = resolveImageUrl(userPhoto);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [resolvedUserPhoto]);
 
   return (
     <SafeAreaView style={styles.container}>
@@ -59,7 +135,15 @@ export default function AccountSettingsScreen({ navigation }) {
         {/* User Brief Card */}
         <View style={styles.userCard}>
           <View style={styles.avatarMini}>
-            <Text style={styles.avatarText}>{initialLetter}</Text>
+            {resolvedUserPhoto && !avatarError ? (
+              <Image
+                source={{ uri: resolvedUserPhoto }}
+                style={styles.fullImage}
+                onError={() => setAvatarError(true)}
+              />
+            ) : (
+              <Text style={styles.avatarText}>{initialLetter}</Text>
+            )}
           </View>
           <View style={{ flex: 1 }}>
             <Text style={styles.userName}>{nama}</Text>
@@ -70,7 +154,7 @@ export default function AccountSettingsScreen({ navigation }) {
         {/* AKUN & KEAMANAN SECTION */}
         <Text style={styles.sectionHeader}>AKUN & KEAMANAN</Text>
         <View style={styles.cardGroup}>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.menuRow}
             onPress={() => Alert.alert('Kelola Email', 'Fitur pengubahan email akan dikirim via verifikasi email.')}
           >
@@ -86,7 +170,7 @@ export default function AccountSettingsScreen({ navigation }) {
 
           <View style={styles.divider} />
 
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.menuRow}
             onPress={() => Alert.alert('Ubah Password', 'Link riset password telah dikirim ke email kamu.')}
           >
@@ -116,7 +200,7 @@ export default function AccountSettingsScreen({ navigation }) {
             </View>
             <Switch
               value={komentarNotif}
-              onValueChange={setKomentarNotif}
+              onValueChange={handleToggleKomentar}
               trackColor={{ false: colors.border, true: colors.primary }}
               thumbColor={komentarNotif ? colors.surface : colors.textMuted}
             />
@@ -136,7 +220,7 @@ export default function AccountSettingsScreen({ navigation }) {
             </View>
             <Switch
               value={ratingNotif}
-              onValueChange={setRatingNotif}
+              onValueChange={handleToggleRating}
               trackColor={{ false: colors.border, true: colors.primary }}
               thumbColor={ratingNotif ? colors.surface : colors.textMuted}
             />
@@ -199,6 +283,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 14,
+    overflow: 'hidden',
+  },
+  fullImage: {
+    width: '100%',
+    height: '100%',
   },
   avatarText: {
     color: colors.surface,
@@ -261,26 +350,6 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     backgroundColor: colors.surfaceAlt,
-  },
-  offlineBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: 16,
-    padding: 14,
-    marginTop: 8,
-    marginBottom: 24,
-  },
-  offlineTitle: {
-    color: colors.text,
-    fontSize: 13,
-    fontWeight: 'bold',
-  },
-  offlineSubtitle: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    marginTop: 2,
-    lineHeight: 15,
   },
   backLinkBtn: {
     flexDirection: 'row',

@@ -12,6 +12,7 @@ import {
   Modal,
   RefreshControl,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import API from '../services/api';
@@ -26,6 +27,9 @@ const resolveUserId = async () => {
 };
 
 export default function MyRecipesScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
+  const bottomSpace = Math.max(insets.bottom, 12);
+
   const [recipes, setRecipes] = useState([]);
   const [stats, setStats] = useState({ total_resep: 0, total_ulasan: 0, avg_rating: '0.0' });
   const [loading, setLoading] = useState(true);
@@ -196,7 +200,10 @@ export default function MyRecipesScreen({ navigation }) {
           keyExtractor={(item, index) => String(item.id || item.id_resep || index)}
           renderItem={renderRecipeCard}
           ListEmptyComponent={renderEmptyState}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: 96 + bottomSpace },
+          ]}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl
@@ -210,7 +217,7 @@ export default function MyRecipesScreen({ navigation }) {
       )}
 
       {recipes.length > 0 && (
-        <View style={styles.bottomBar}>
+        <View style={[styles.bottomBar, { paddingBottom: bottomSpace + 6 }]}>
           <TouchableOpacity
             style={styles.addRecipeBtn}
             onPress={() => navigation.navigate('AddRecipe')}
@@ -426,7 +433,8 @@ const styles = StyleSheet.create({
     right: 0,
     backgroundColor: colors.background,
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingTop: 12,
+    paddingBottom: 14,
   },
   addRecipeBtn: {
     backgroundColor: colors.primary,
