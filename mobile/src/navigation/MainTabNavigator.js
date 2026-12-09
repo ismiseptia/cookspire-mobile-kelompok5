@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
 import HomeScreen from '../screens/HomeScreen';
@@ -15,6 +16,9 @@ const EmptyTabScreen = () => <View />;
 const Tab = createBottomTabNavigator();
 
 export default function MainTabNavigator() {
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, 10);
+
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
@@ -23,9 +27,9 @@ export default function MainTabNavigator() {
           backgroundColor: colors.surface,
           borderTopWidth: 1,
           borderTopColor: colors.border,
-          height: 65,
-          paddingBottom: 10,
-          paddingTop: 8,
+          height: 58 + bottomInset,
+          paddingBottom: bottomInset,
+          paddingTop: 6,
         },
         tabBarActiveTintColor: colors.primary,
         tabBarInactiveTintColor: colors.textMuted,
@@ -50,7 +54,10 @@ export default function MainTabNavigator() {
         options={({ navigation }) => ({
           tabBarButton: () => (
             <TouchableOpacity
-              style={styles.addBtnContainer}
+              style={[
+                styles.addBtnContainer,
+                { top: -10 - Math.round(bottomInset * 0.25) },
+              ]}
               activeOpacity={0.8}
               onPress={() => navigation.navigate('AddRecipe')}
             >
@@ -70,7 +77,6 @@ export default function MainTabNavigator() {
 
 const styles = StyleSheet.create({
   addBtnContainer: {
-    top: -14,
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 12,
