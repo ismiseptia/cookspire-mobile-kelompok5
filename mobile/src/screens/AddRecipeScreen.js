@@ -12,6 +12,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  KeyboardAvoidingView,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -228,263 +229,284 @@ export default function AddRecipeScreen({ navigation }) {
         <Text style={styles.stepIndicator}>{currentStep}/2</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {currentStep === 1 ? (
-          /* STEP 1: INFORMASI UTAMA & BAHAN */
-          <>
-            {/* Foto Galeri / Pick Emoji Header */}
-            <Text style={styles.label}>Foto Resep</Text>
-            <View style={styles.imagePickerBox}>
-              {imageUri ? (
-                <View style={styles.previewContainer}>
-                  <Image source={{ uri: imageUri }} style={styles.previewImage} />
-                  <TouchableOpacity
-                    style={styles.removeImageBtn}
-                    onPress={() => {
-                      setImageUri(null);
-                      setImageBase64(null);
-                    }}
-                  >
-                    <Ionicons name="close-circle" size={26} color={colors.danger} />
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View style={styles.heroCircle}>
-                  <Text style={{ fontSize: 50 }}>{selectedEmoji}</Text>
-                </View>
-              )}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 12}
+      >
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
+        >
+          {currentStep === 1 ? (
+            /* STEP 1: INFORMASI UTAMA & BAHAN */
+            <>
+              {/* Foto Galeri / Pick Emoji Header */}
+              <Text style={styles.label}>Foto Resep</Text>
+              <View style={styles.imagePickerBox}>
+                {imageUri ? (
+                  <View style={styles.previewContainer}>
+                    <Image source={{ uri: imageUri }} style={styles.previewImage} />
+                    <TouchableOpacity
+                      style={styles.removeImageBtn}
+                      onPress={() => {
+                        setImageUri(null);
+                        setImageBase64(null);
+                      }}
+                    >
+                      <Ionicons name="close-circle" size={26} color={colors.danger} />
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View style={styles.heroCircle}>
+                    <Text style={{ fontSize: 50 }}>{selectedEmoji}</Text>
+                  </View>
+                )}
 
-              <TouchableOpacity
-                style={styles.galleryButton}
-                activeOpacity={0.8}
-                onPress={handlePickImage}
-              >
-                <Ionicons name="image-outline" size={18} color={colors.surface} style={{ marginRight: 6 }} />
-                <Text style={styles.galleryButtonText}>
-                  {imageUri ? 'Ganti Foto Galeri' : 'Pilih Foto dari Galeri'}
-                </Text>
-              </TouchableOpacity>
-
-              <Text style={styles.subLabel}>Atau Pilih Emoji Resep:</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
-                {EMOJI_OPTIONS.map((emoji) => (
-                  <TouchableOpacity
-                    key={emoji}
-                    style={[
-                      styles.emojiChip,
-                      !imageUri && selectedEmoji === emoji ? styles.emojiChipActive : null,
-                    ]}
-                    onPress={() => {
-                      setImageUri(null);
-                      setImageBase64(null);
-                      setSelectedEmoji(emoji);
-                    }}
-                  >
-                    <Text style={{ fontSize: 20 }}>{emoji}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-
-            {/* Nama Resep Input */}
-            <Text style={styles.label}>Nama Resep</Text>
-            <View style={styles.inputContainer}>
-              <TextInput
-                style={styles.textInput}
-                placeholder="Masukkan nama resep (misal: Nasi Goreng)"
-                placeholderTextColor={colors.textMuted}
-                value={title}
-                onChangeText={setTitle}
-              />
-            </View>
-
-            {/* Kategori Selector */}
-            <Text style={styles.label}>Kategori</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryRow}>
-              {CATEGORY_OPTIONS.map((cat) => (
                 <TouchableOpacity
-                  key={cat.id}
-                  style={[
-                    styles.catOption,
-                    categoryId === cat.id ? styles.catOptionActive : null,
-                  ]}
-                  onPress={() => setCategoryId(cat.id)}
+                  style={styles.galleryButton}
+                  activeOpacity={0.8}
+                  onPress={handlePickImage}
                 >
-                  <Text
-                    style={[
-                      styles.catOptionText,
-                      categoryId === cat.id ? styles.catOptionTextActive : null,
-                    ]}
-                  >
-                    {cat.name}
+                  <Ionicons name="image-outline" size={18} color={colors.surface} style={{ marginRight: 6 }} />
+                  <Text style={styles.galleryButtonText}>
+                    {imageUri ? 'Ganti Foto Galeri' : 'Pilih Foto dari Galeri'}
                   </Text>
                 </TouchableOpacity>
-              ))}
-            </ScrollView>
 
-            {/* Waktu Memasak */}
-            <Text style={styles.label}>Waktu Memasak (Menit)</Text>
-            <View style={styles.timeRow}>
-              <View style={styles.timeInputWrapper}>
-                <Ionicons name="time-outline" size={16} color={colors.primary} style={{ marginRight: 8 }} />
-                <TextInput
-                  style={styles.timeInput}
-                  placeholder="30"
-                  placeholderTextColor={colors.textMuted}
-                  keyboardType="numeric"
-                  maxLength={4}
-                  value={cookingTime}
-                  onChangeText={(val) => setCookingTime(val.replace(/[^0-9]/g, ''))}
-                />
-                <Text style={styles.timeUnitText}>menit</Text>
+                <Text style={styles.subLabel}>Atau Pilih Emoji Resep:</Text>
+                <ScrollView
+                  horizontal
+                  keyboardShouldPersistTaps="handled"
+                  showsHorizontalScrollIndicator={false}
+                  style={{ marginTop: 6 }}
+                >
+                  {EMOJI_OPTIONS.map((emoji) => (
+                    <TouchableOpacity
+                      key={emoji}
+                      style={[
+                        styles.emojiChip,
+                        !imageUri && selectedEmoji === emoji ? styles.emojiChipActive : null,
+                      ]}
+                      onPress={() => {
+                        setImageUri(null);
+                        setImageBase64(null);
+                        setSelectedEmoji(emoji);
+                      }}
+                    >
+                      <Text style={{ fontSize: 20 }}>{emoji}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
               </View>
 
-              <View style={styles.presetRow}>
-                {TIME_PRESETS.map((preset) => (
+              {/* Nama Resep Input */}
+              <Text style={styles.label}>Nama Resep</Text>
+              <View style={styles.inputContainer}>
+                <TextInput
+                  style={styles.textInput}
+                  placeholder="Masukkan nama resep (misal: Nasi Goreng)"
+                  placeholderTextColor={colors.textMuted}
+                  value={title}
+                  onChangeText={setTitle}
+                />
+              </View>
+
+              {/* Kategori Selector */}
+              <Text style={styles.label}>Kategori</Text>
+              <ScrollView
+                horizontal
+                keyboardShouldPersistTaps="handled"
+                showsHorizontalScrollIndicator={false}
+                style={styles.categoryRow}
+              >
+                {CATEGORY_OPTIONS.map((cat) => (
                   <TouchableOpacity
-                    key={preset}
+                    key={cat.id}
                     style={[
-                      styles.presetChip,
-                      cookingTime === preset ? styles.presetChipActive : null,
+                      styles.catOption,
+                      categoryId === cat.id ? styles.catOptionActive : null,
                     ]}
-                    onPress={() => setCookingTime(preset)}
+                    onPress={() => setCategoryId(cat.id)}
                   >
                     <Text
                       style={[
-                        styles.presetChipText,
-                        cookingTime === preset ? styles.presetChipTextActive : null,
+                        styles.catOptionText,
+                        categoryId === cat.id ? styles.catOptionTextActive : null,
                       ]}
                     >
-                      {preset}m
+                      {cat.name}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              {/* Waktu Memasak */}
+              <Text style={styles.label}>Waktu Memasak (Menit)</Text>
+              <View style={styles.timeRow}>
+                <View style={styles.timeInputWrapper}>
+                  <Ionicons name="time-outline" size={16} color={colors.primary} style={{ marginRight: 8 }} />
+                  <TextInput
+                    style={styles.timeInput}
+                    placeholder="30"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="numeric"
+                    maxLength={4}
+                    value={cookingTime}
+                    onChangeText={(val) => setCookingTime(val.replace(/[^0-9]/g, ''))}
+                  />
+                  <Text style={styles.timeUnitText}>menit</Text>
+                </View>
+
+                <View style={styles.presetRow}>
+                  {TIME_PRESETS.map((preset) => (
+                    <TouchableOpacity
+                      key={preset}
+                      style={[
+                        styles.presetChip,
+                        cookingTime === preset ? styles.presetChipActive : null,
+                      ]}
+                      onPress={() => setCookingTime(preset)}
+                    >
+                      <Text
+                        style={[
+                          styles.presetChipText,
+                          cookingTime === preset ? styles.presetChipTextActive : null,
+                        ]}
+                      >
+                        {preset}m
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+
+              {/* Tingkat Kesulitan */}
+              <Text style={styles.label}>Tingkat Kesulitan</Text>
+              <View style={styles.difficultyRow}>
+                {DIFFICULTY_OPTIONS.map((lvl) => (
+                  <TouchableOpacity
+                    key={lvl}
+                    style={[
+                      styles.difficultyOption,
+                      difficulty === lvl ? styles.difficultyOptionActive : null,
+                    ]}
+                    onPress={() => setDifficulty(lvl)}
+                  >
+                    <Ionicons
+                      name="flame-outline"
+                      size={15}
+                      color={difficulty === lvl ? colors.surface : colors.textSecondary}
+                      style={{ marginRight: 5 }}
+                    />
+                    <Text
+                      style={[
+                        styles.difficultyText,
+                        difficulty === lvl ? styles.difficultyTextActive : null,
+                      ]}
+                    >
+                      {lvl}
                     </Text>
                   </TouchableOpacity>
                 ))}
               </View>
-            </View>
 
-            {/* Tingkat Kesulitan */}
-            <Text style={styles.label}>Tingkat Kesulitan</Text>
-            <View style={styles.difficultyRow}>
-              {DIFFICULTY_OPTIONS.map((lvl) => (
-                <TouchableOpacity
-                  key={lvl}
-                  style={[
-                    styles.difficultyOption,
-                    difficulty === lvl ? styles.difficultyOptionActive : null,
-                  ]}
-                  onPress={() => setDifficulty(lvl)}
-                >
-                  <Ionicons
-                    name="flame-outline"
-                    size={15}
-                    color={difficulty === lvl ? colors.surface : colors.textSecondary}
-                    style={{ marginRight: 5 }}
+              {/* List Bahan-Bahan */}
+              <Text style={styles.label}>Bahan-bahan</Text>
+              {ingredients.map((ing, idx) => (
+                <View key={idx} style={styles.ingredientInputRow}>
+                  <TextInput
+                    style={[styles.textInput, { flex: 2, marginRight: 6 }]}
+                    placeholder="Nama Bahan"
+                    placeholderTextColor={colors.textMuted}
+                    value={ing.name}
+                    onChangeText={(val) => handleUpdateIngredient(idx, 'name', val)}
                   />
-                  <Text
-                    style={[
-                      styles.difficultyText,
-                      difficulty === lvl ? styles.difficultyTextActive : null,
-                    ]}
-                  >
-                    {lvl}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* List Bahan-Bahan */}
-            <Text style={styles.label}>Bahan-bahan</Text>
-            {ingredients.map((ing, idx) => (
-              <View key={idx} style={styles.ingredientInputRow}>
-                <TextInput
-                  style={[styles.textInput, { flex: 2, marginRight: 6 }]}
-                  placeholder="Nama Bahan"
-                  placeholderTextColor={colors.textMuted}
-                  value={ing.name}
-                  onChangeText={(val) => handleUpdateIngredient(idx, 'name', val)}
-                />
-                <TextInput
-                  style={[styles.textInput, { flex: 1, marginRight: 6 }]}
-                  placeholder="Jumlah"
-                  placeholderTextColor={colors.textMuted}
-                  keyboardType="numeric"
-                  value={ing.jumlah}
-                  onChangeText={(val) => handleUpdateIngredient(idx, 'jumlah', val)}
-                />
-                <TextInput
-                  style={[styles.textInput, { flex: 1, marginRight: 6 }]}
-                  placeholder="Satuan"
-                  placeholderTextColor={colors.textMuted}
-                  value={ing.satuan}
-                  onChangeText={(val) => handleUpdateIngredient(idx, 'satuan', val)}
-                />
-                {ingredients.length > 1 && (
-                  <TouchableOpacity onPress={() => handleRemoveIngredient(idx)}>
-                    <Ionicons name="close-circle" size={22} color={colors.danger} />
-                  </TouchableOpacity>
-                )}
-              </View>
-            ))}
-
-            <TouchableOpacity style={styles.addBtnOutline} onPress={handleAddIngredient}>
-              <Ionicons name="add" size={18} color={colors.primary} style={{ marginRight: 6 }} />
-              <Text style={styles.addBtnOutlineText}>Tambah Bahan</Text>
-            </TouchableOpacity>
-
-            {/* Navigation Button */}
-            <TouchableOpacity style={styles.primaryButton} onPress={handleNextStep}>
-              <Text style={styles.primaryButtonText}>Lanjut ke Langkah</Text>
-            </TouchableOpacity>
-          </>
-        ) : (
-          /* STEP 2: LANGKAH PEMBUATAN */
-          <>
-            <Text style={styles.sectionHeaderTitle}>Langkah Pembuatan</Text>
-
-            {steps.map((stepText, idx) => (
-              <View key={idx} style={styles.stepInputCard}>
-                <View style={styles.stepNumberBadge}>
-                  <Text style={styles.stepNumberText}>{idx + 1}</Text>
+                  <TextInput
+                    style={[styles.textInput, { flex: 1, marginRight: 6 }]}
+                    placeholder="Jumlah"
+                    placeholderTextColor={colors.textMuted}
+                    keyboardType="numeric"
+                    value={ing.jumlah}
+                    onChangeText={(val) => handleUpdateIngredient(idx, 'jumlah', val)}
+                  />
+                  <TextInput
+                    style={[styles.textInput, { flex: 1, marginRight: 6 }]}
+                    placeholder="Satuan"
+                    placeholderTextColor={colors.textMuted}
+                    value={ing.satuan}
+                    onChangeText={(val) => handleUpdateIngredient(idx, 'satuan', val)}
+                  />
+                  {ingredients.length > 1 && (
+                    <TouchableOpacity onPress={() => handleRemoveIngredient(idx)}>
+                      <Ionicons name="close-circle" size={22} color={colors.danger} />
+                    </TouchableOpacity>
+                  )}
                 </View>
-                <TextInput
-                  style={styles.stepTextInput}
-                  placeholder={`Tulis langkah ke-${idx + 1}...`}
-                  placeholderTextColor={colors.textMuted}
-                  multiline
-                  value={stepText}
-                  onChangeText={(val) => handleUpdateStep(idx, val)}
-                />
-                {steps.length > 1 && (
-                  <TouchableOpacity
-                    style={{ alignSelf: 'flex-start', marginLeft: 6 }}
-                    onPress={() => handleRemoveStep(idx)}
-                  >
-                    <Ionicons name="close" size={20} color={colors.textMuted} />
-                  </TouchableOpacity>
+              ))}
+
+              <TouchableOpacity style={styles.addBtnOutline} onPress={handleAddIngredient}>
+                <Ionicons name="add" size={18} color={colors.primary} style={{ marginRight: 6 }} />
+                <Text style={styles.addBtnOutlineText}>Tambah Bahan</Text>
+              </TouchableOpacity>
+
+              {/* Navigation Button */}
+              <TouchableOpacity style={styles.primaryButton} onPress={handleNextStep}>
+                <Text style={styles.primaryButtonText}>Lanjut ke Langkah</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            /* STEP 2: LANGKAH PEMBUATAN */
+            <>
+              <Text style={styles.sectionHeaderTitle}>Langkah Pembuatan</Text>
+
+              {steps.map((stepText, idx) => (
+                <View key={idx} style={styles.stepInputCard}>
+                  <View style={styles.stepNumberBadge}>
+                    <Text style={styles.stepNumberText}>{idx + 1}</Text>
+                  </View>
+                  <TextInput
+                    style={styles.stepTextInput}
+                    placeholder={`Tulis langkah ke-${idx + 1}...`}
+                    placeholderTextColor={colors.textMuted}
+                    multiline
+                    value={stepText}
+                    onChangeText={(val) => handleUpdateStep(idx, val)}
+                  />
+                  {steps.length > 1 && (
+                    <TouchableOpacity
+                      style={{ alignSelf: 'flex-start', marginLeft: 6 }}
+                      onPress={() => handleRemoveStep(idx)}
+                    >
+                      <Ionicons name="close" size={20} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ))}
+
+              <TouchableOpacity style={styles.addBtnOutline} onPress={handleAddStep}>
+                <Ionicons name="add" size={18} color={colors.primary} style={{ marginRight: 6 }} />
+                <Text style={styles.addBtnOutlineText}>Tambah Langkah</Text>
+              </TouchableOpacity>
+
+              {/* Final Submit Button */}
+              <TouchableOpacity
+                style={[styles.primaryButton, { backgroundColor: colors.primary, marginTop: 24 }]}
+                onPress={handleSubmitRecipe}
+                disabled={loading}
+              >
+                {loading ? (
+                  <ActivityIndicator color={colors.surface} />
+                ) : (
+                  <Text style={styles.primaryButtonText}>Unggah Resep</Text>
                 )}
-              </View>
-            ))}
-
-            <TouchableOpacity style={styles.addBtnOutline} onPress={handleAddStep}>
-              <Ionicons name="add" size={18} color={colors.primary} style={{ marginRight: 6 }} />
-              <Text style={styles.addBtnOutlineText}>Tambah Langkah</Text>
-            </TouchableOpacity>
-
-            {/* Final Submit Button */}
-            <TouchableOpacity
-              style={[styles.primaryButton, { backgroundColor: colors.primary, marginTop: 24 }]}
-              onPress={handleSubmitRecipe}
-              disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color={colors.surface} />
-              ) : (
-                <Text style={styles.primaryButtonText}>Unggah Resep</Text>
-              )}
-            </TouchableOpacity>
-          </>
-        )}
-      </ScrollView>
+              </TouchableOpacity>
+            </>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -522,7 +544,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 20,
-    paddingBottom: 40,
+    paddingBottom: 180,
   },
   imagePickerBox: {
     alignItems: 'center',

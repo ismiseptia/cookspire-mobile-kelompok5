@@ -12,6 +12,7 @@ import {
   Share,
   Image,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import API, { resolveImageUrl } from '../services/api';
@@ -50,6 +51,9 @@ const extractUserPhoto = (userObj) => {
 };
 
 export default function RecipeDetailScreen({ route, navigation }) {
+  const insets = useSafeAreaInsets();
+  const bottomSpace = Math.max(insets.bottom, 12);
+
   const recipeId = route.params?.recipeId;
   const [activeTab, setActiveTab] = useState('Bahan');
   const [isFavorite, setIsFavorite] = useState(false);
@@ -198,7 +202,10 @@ export default function RecipeDetailScreen({ route, navigation }) {
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: 108 + bottomSpace }]}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Banner Gambar / Icon Resep */}
         <View style={styles.imageBannerContainer}>
           <View style={styles.heroCircle}>
@@ -330,7 +337,7 @@ export default function RecipeDetailScreen({ route, navigation }) {
       </ScrollView>
 
       {/* Floating Bottom Button */}
-      <View style={styles.bottomBar}>
+      <View style={[styles.bottomBar, { paddingBottom: bottomSpace + 6 }]}>
         <TouchableOpacity
           style={styles.primaryButton}
           onPress={() => navigation.navigate('Reviews', { recipeId })}
@@ -550,7 +557,8 @@ const styles = StyleSheet.create({
     right: 0,
     backgroundColor: colors.background,
     paddingHorizontal: 20,
-    paddingVertical: 14,
+    paddingTop: 12,
+    paddingBottom: 14,
     borderTopWidth: 1,
     borderTopColor: colors.surfaceAlt,
   },
