@@ -145,6 +145,109 @@ router.put('/user/profile/:userId', authenticate, async (req, res) => {
   }
 });
 
+// Ubah Email Akun yang Sedang Login (Verifikasi Password Saat Ini)
+router.put('/user/email', authenticate, async (req, res) => {
+  try {
+    const email = normalizeEmail(req.body.email);
+    const password = String(req.body.password || '');
+
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ success: false, message: 'Alamat email baru tidak valid.' });
+    }
+
+    if (!password) {
+      return res.status(400).json({ success: false, message: 'Password saat ini wajib diisi.' });
+    }
+
+    const [users] = await db.query(
+      'SELECT id_user, nama, email, foto, password FROM user WHERE id_user = ?',
+      [req.user.id_user]
+    );
+
+    if (!users || users.length === 0) {
+      return res.status(404).json({ success: false, message: 'Pengguna tidak ditemukan.' });
+    }
+
+    const currentUser = users[0];
+    const isPasswordValid = await bcrypt.compare(password, currentUser.password || '');
+    if (!isPasswordValid) {
+      return res.status(401).json({ success: false, message: 'Password saat ini salah.' });
+    }
+
+    const [duplicateEmails] = await db.query(
+      'SELECT id_user FROM user WHERE LOWER(email) = ? AND id_user <> ?',
+      [email, req.user.id_user]
+    );
+
+    if (duplicateEmails.length > 0) {
+      return res.status(409).json({ success: false, message: 'Email tersebut sudah dipakai akun lain.' });
+    }
+
+    await db.query('UPDATE user SET email = ? WHERE id_user = ?', [email, req.user.id_user]);
+
+    res.json({
+      success: true,
+      message: 'Email berhasil diperbarui.',
+      user: {
+        id_user: currentUser.id_user,
+        nama: currentUser.nama,
+        email,
+        foto: currentUser.foto,
+      },
+    });
+  } catch (error) {
+    console.error('Error Update Email:', error);
+    res.status(500).json({ success: false, message: 'Gagal memperbarui email.' });
+  }
+});
+
+// Ubah Password Akun yang Sedang Login
+router.put('/password', authenticate, async (req, res) => {
+  try {
+    const currentPassword = String(req.body.currentPassword || '');
+    const newPassword = String(req.body.newPassword || '');
+
+    if (!currentPassword) {
+      return res.status(400).json({ success: false, message: 'Password lama wajib diisi.' });
+    }
+
+    if (!PASSWORD_REGEX.test(newPassword)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password baru harus minimal 8 karakter berupa huruf atau angka.',
+      });
+    }
+
+    const [users] = await db.query(
+      'SELECT id_user, password FROM user WHERE id_user = ?',
+      [req.user.id_user]
+    );
+
+    if (!users || users.length === 0) {
+      return res.status(404).json({ success: false, message: 'Pengguna tidak ditemukan.' });
+    }
+
+    const isMatch = await bcrypt.compare(currentPassword, users[0].password || '');
+    if (!isMatch) {
+      return res.status(401).json({ success: false, message: 'Password lama salah.' });
+    }
+
+    const hashedNewPassword = await bcrypt.hash(newPassword, 10);
+    await db.query('UPDATE user SET password = ? WHERE id_user = ?', [
+      hashedNewPassword,
+      req.user.id_user,
+    ]);
+
+    res.json({
+      success: true,
+      message: 'Password berhasil diperbarui.',
+    });
+  } catch (error) {
+    console.error('Error Update Password:', error);
+    res.status(500).json({ success: false, message: 'Gagal mengubah password.' });
+  }
+});
+
 // Store temporary OTP di memory (untuk development)
 const otpStore = {};
 
